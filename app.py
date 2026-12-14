@@ -1,7 +1,7 @@
 
 import os
 import gradio as gr
-from gradio_client import Client
+from gradio_client import Client, handle_file
 
 def extract_video(result):
     if isinstance(result, str):
@@ -32,8 +32,8 @@ def create_video(image, audio, emotion):
         client = Client("multimodalart/MoDA-fast-talking-head")
 
         result = client.predict(
-            image,
-            audio,
+            handle_file(image),
+handle_file(audio),
             emotion,
             1.2,
             api_name="/generate_motion"
