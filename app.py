@@ -1,28 +1,82 @@
+
 import os
 import gradio as gr
+from gradio_client import Client
 
-def create_video(image, audio):
-    if image is None or audio is None:
-        return None, "Please upload both an image and audio."
+def extract_video(result):
+    if isinstance(result, str):
+        return result
 
-    return None, "Image and audio received! AI Lip Sync engine will be connected next."
+    if isinstance(result, dict):
+        if "video" in result:
+            return extract_video(result["video"])
+        if "path" in result:
+            return result["path"]
+        if "url" in result:
+            return result["url"]
 
-with gr.Blocks(title="My AI Video Studio") as app:
-    gr.Markdown("# My AI Video Studio")
-    gr.Markdown("Upload your photo and audio to create an AI Lip Sync video.")
+    if isinstance(result, (list, tuple)):
+        for item in result:
+            video = extract_video(item)
+            if video:
+                return video
 
-    image = gr.Image(type="filepath", label="Upload Your Photo")
-    audio = gr.Audio(type="filepath", label="Upload Your Audio")
+    return None
+
+
+def create_video(image, audio, emotion):
+    if not image or not audio:
+        return None, "ছবি ও অডিও দুটোই আপলোড করুন।"
+
+    try:
+        client = Client("multimodalart/MoDA-fast-talking-head")
+
+        result = client.predict(
+            image,
+            audio,
+            emotion,
+            1.2,
+            api_name="/generate_motion"
+        )
+
+        video_path = extract_video(result)
+
+        if video_path:
+            return video_path, "ভিডিও তৈরি হয়েছে!"
+
+        return None, "ভিডিও পাওয়া যায়নি। আবার চেষ্টা করুন।"
+
+    except Exception as e:
+        return None, "AI সার্ভারে সমস্যা হয়েছে: " + str(e)
+
+
+with gr.Blocks(title="Kachakanti AI Video App") as app:
+    gr.Markdown("# Kachakanti AI Video App")
+    gr.Markdown("Upload your photo and audio to create an AI talking video.")
+
+    image = gr.Image(type="filepath", label="আপনার ছবি আপলোড করুন")
+    audio = gr.Audio(type="filepath", label="আপনার অডিও আপলোড করুন")
+
+    emotion = gr.Dropdown(
+        choices=[
+            "None", "Neutral", "Happiness", "Sadness",
+            "Surprise", "Anger", "Fear", "Disgust", "Contempt"
+        ],
+        value="None",
+        label="Emotion"
+    )
 
     button = gr.Button("Create AI Video")
-    video = gr.Video(label="Your AI Video")
+    video = gr.Video(label="আপনার তৈরি ভিডিও")
     message = gr.Textbox(label="Status")
 
     button.click(
         fn=create_video,
-        inputs=[image, audio],
+        inputs=[image, audio, emotion],
         outputs=[video, message]
     )
+
+app.queue(default_concurrency_limit=1)
 
 app.launch(
     server_name="0.0.0.0",
