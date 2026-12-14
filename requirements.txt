@@ -1,3 +1,6 @@
 gradio
 gradio_client
 firebase-admin
+fastapi
+uvicorn
+python-multipart
