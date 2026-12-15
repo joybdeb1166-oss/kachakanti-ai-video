@@ -76,10 +76,10 @@ video { width: 100%; margin-top: 15px; }
 
 <label>আপনার ছবি আপলোড করুন</label>
 <input id="photo" type="file" accept="image/*">
-
+<img id="photoPreview" style="display:none;width:100%;max-width:300px;margin:10px auto;border-radius:10px;">
 <label>আপনার অডিও আপলোড করুন</label>
 <input id="audio" type="file" accept="audio/*">
-
+<audio id="audioPreview" controls style="display:none;width:100%;margin:10px 0;"></audio>
 <label>Emotion</label>
 <select id="emotion">
 <option>None</option>
@@ -125,7 +125,27 @@ const provider = new GoogleAuthProvider();
 let currentUser = null;
 
 const status = document.getElementById("status");
+document.getElementById("photo").addEventListener("change", (event) => {
+ const file = event.target.files[0];
+ const preview = document.getElementById("photoPreview");
+ if (file) {
+   preview.src = URL.createObjectURL(file);
+   preview.style.display = "block";
+ } else {
+   preview.style.display = "none";
+ }
+});
 
+document.getElementById("audio").addEventListener("change", (event) => {
+ const file = event.target.files[0];
+ const preview = document.getElementById("audioPreview");
+ if (file) {
+   preview.src = URL.createObjectURL(file);
+   preview.style.display = "block";
+ } else {
+   preview.style.display = "none";
+ }
+});
 document.getElementById("login").onclick = async () => {
  try {
    await signInWithPopup(authInstance, provider);
