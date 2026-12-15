@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 import firebase_admin
 from firebase_admin import auth, firestore
-from fastapi import FastAPI, UploadFile, File, Header, HTTPException
+from fastapi import FastAPI, UploadFile, File, Header, Form, HTTPException
 from fastapi.responses import HTMLResponse, FileResponse
 from starlette.background import BackgroundTask
 from gradio_client import Client, handle_file
@@ -260,14 +260,22 @@ def reserve_daily_video(uid):
     def create_record(transaction):
         snapshot = doc_ref.get(transaction=transaction)
 
-        if snapshot.exists:
+        if not snapshot.exists:
+            transaction.create(doc_ref, {
+                "uid": uid,
+                "date": today,
+                "count": 1,
+                "status": "processing"
+            })
+            return True
+
+        data = snapshot.to_dict()
+        count = data.get("count", 1)
+
+        if count >= 3:
             return False
 
-        transaction.create(doc_ref, {
-            "uid": uid,
-            "date": today,
-            "status": "processing"
-        })
+        transaction.update(doc_ref, {"count": count + 1})
         return True
 
     allowed = create_record(transaction)
@@ -275,11 +283,31 @@ def reserve_daily_video(uid):
     if not allowed:
         raise HTTPException(
             status_code=429,
-            detail="আজকের ১টি ফ্রি ভিডিও ইতিমধ্যে ব্যবহার করেছেন। আগামীকাল আবার চেষ্টা করুন।"
+            detail="আজকের ৩টি ফ্রি ভিডিও ইতিমধ্যে ব্যবহার করেছেন। আগামীকাল আবার চেষ্টা করুন।"
         )
 
     return doc_ref
 
+def release_daily_video(doc_ref):
+    """Release one daily video slot when generation fails."""
+    transaction = db.transaction()
+
+    @firestore.transactional
+    def release(transaction):
+        snapshot = doc_ref.get(transaction=transaction)
+
+        if not snapshot.exists:
+            return
+
+        data = snapshot.to_dict() or {}
+        count = data.get("count", 1)
+
+        if count <= 1:
+            transaction.delete(doc_ref)
+        else:
+            transaction.update(doc_ref, {"count": count - 1})
+
+    release(transaction)
 
 def remove_file(path):
     try:
@@ -293,7 +321,7 @@ def remove_file(path):
 def generate_video(
     image: UploadFile = File(...),
     audio: UploadFile = File(...),
-    emotion: str = "None",
+    emotion: str = Form("None"),
     authorization: str = Header(None)
 ):
     reserved_doc = None
@@ -357,8 +385,6 @@ def generate_video(
                 detail="AI সার্ভার ভিডিও দিতে পারেনি। পরে আবার চেষ্টা করুন।"
             )
 
-        reserved_doc.update({"status": "completed"})
-
         return FileResponse(
             video_path,
             media_type="video/mp4",
@@ -368,12 +394,12 @@ def generate_video(
 
     except HTTPException:
         if reserved_doc is not None:
-            reserved_doc.delete()
+            release_daily_video(reserved_doc)
         raise
 
     except Exception as e:
         if reserved_doc is not None:
-            reserved_doc.delete()
+            release_daily_video(reserved_doc)
 
         raise HTTPException(
             status_code=502,
@@ -384,11 +410,11 @@ def generate_video(
         remove_file(image_path)
         remove_file(audio_path)
 
-
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
         app,
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", 7860))
+        port=int(os.environ.get("PORT", 7860)))
+
     )
