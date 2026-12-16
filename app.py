@@ -351,10 +351,28 @@ def generate_video(
         audio_ext = Path(audio.filename or "").suffix.lower()
 
         if image_ext not in [".jpg", ".jpeg", ".png", ".webp"]:
-            raise HTTPException(status_code=400, detail="JPG, PNG বা WEBP ছবি দিন।")
+            raise HTTPException(
+                status_code=400,
+                detail="JPG, PNG বা WEBP ছবি দিন।"
+            )
 
         if audio_ext not in [".wav", ".mp3", ".m4a", ".ogg"]:
-            raise HTTPException(status_code=400, detail="সমর্থিত অডিও ফাইল দিন।")
+            raise HTTPException(
+                status_code=400,
+                detail="সমর্থিত অডিও ফাইল দিন।"
+            )
+
+        if image.size is not None and image.size > 10 * 1024 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail="ছবির সাইজ ১০ MB-এর কম হতে হবে।"
+            )
+
+        if audio.size is not None and audio.size > 20 * 1024 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail="অডিওর সাইজ ২০ MB-এর কম হতে হবে।"
+            )
 
         reserved_doc = reserve_daily_video(uid)
 
@@ -410,11 +428,11 @@ def generate_video(
         remove_file(image_path)
         remove_file(audio_path)
 
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
         app,
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", 7860)))
-
+        port=int(os.environ.get("PORT", 7860))
     )
